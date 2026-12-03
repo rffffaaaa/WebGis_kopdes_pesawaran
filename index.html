@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebGIS Rekomendasi Lokasi Kopdes Merah Putih - Kab. Pesawaran</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; height: 100vh; }
+    header {
+      background: #1b4332; color: #fff; padding: 10px 20px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    header h1 { font-size: 1.05rem; font-weight: 600; }
+    .toolbar { display: flex; gap: 8px; align-items: center; }
+    button {
+      padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer;
+      font-size: 0.82rem; font-weight: 600; transition: 0.2s;
+    }
+    #btn-add { background: #ffb703; color: #000; }
+    #btn-add.active { background: #d90429; color: #fff; }
+    #btn-export { background: #40916c; color: #fff; }
+    #btn-reset { background: #6c757d; color: #fff; }
+    #map { flex: 1; width: 100%; }
+    .map-crosshair { cursor: crosshair !important; }
+    .legend {
+      background: #fff; padding: 10px 14px; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2); font-size: 0.82rem; line-height: 1.6;
+    }
+    .legend i {
+      width: 14px; height: 14px; float: left; margin-right: 8px; margin-top: 3px; border-radius: 3px;
+    }
+    .popup-form input, .popup-form select {
+      width: 100%; margin: 4px 0 8px; padding: 5px; border: 1px solid #ccc; border-radius: 4px;
+    }
+    .popup-form button { width: 100%; background: #1b4332; color: #fff; }
+    .btn-del-point {
+      margin-top: 6px; background: #d90429; color: #fff; padding: 4px 8px; font-size: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>WebGIS Rekomendasi Lokasi Kopdes Merah Putih</h1>
+    <small style="opacity:0.85;">Kabupaten Pesawaran, Lampung</small>
+  </div>
+  <div class="toolbar">
+    <button id="btn-add">+ Mode Tambah Titik: OFF</button>
+    <button id="btn-export">Export GeoJSON</button>
+    <button id="btn-reset" title="Hapus titik tambahan lokal">Reset Titik Baru</button>
+  </div>
+</header>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const map = L.map('map').setView([-5.42, 105.08], 11);
+
+  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  const satelit = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri'
+  });
+
+  const layerBatas = L.layerGroup().addTo(map);
+  const layerZona = L.layerGroup().addTo(map);
+  const layerTitikQGIS = L.layerGroup().addTo(map);
+  const layerTitikDinamis = L.layerGroup().addTo(map);
+
+  let modeTambah = false;
+  let dataTitikQGIS = [];
+  let dataTitikDinamis = JSON.parse(localStorage.getItem('kopdes_titik_dinamis') || '[]');
+
+  // 1. Muat Batas Kecamatan
+  fetch('batas_kecamatan.geojson')
+    .then(res => res.json())
+    .then(data => {
+      L.geoJSON(data, {
+        style: { color: '#495057', weight: 1.5, fillOpacity: 0.05 },
+        onEachFeature: (feature, layer) => {
+          const namaKec = feature.properties.WADMKC || feature.properties.NAMOBJ || 'Kecamatan';
+          layer.bindTooltip(namaKec, { sticky: true });
+        }
+      }).addTo(layerBatas);
+    }).catch(() => {});
+
+  // 2. Muat Zona Sangat Sesuai
+  fetch('zona_kopdes.geojson')
+    .then(res => res.json())
+    .then(data => {
+      L.geoJSON(data, {
+        style: { color: '#1b4332', weight: 1, fillColor: '#2d6a4f', fillOpacity: 0.55 },
+        onEachFeature: (feature, layer) => {
+          layer.bindPopup('<b>Zona Sangat Sesuai</b><br>Area rekomendasi hasil analisis MCDA.');
+        }
+      }).addTo(layerZona);
+    }).catch(() => {});
+
+  // 3. Muat Titik Bawaan QGIS
+  fetch('titik_rekomendasi_kopdes.geojson')
+    .then(res => res.json())
+    .then(data => {
+      dataTitikQGIS = data.features || [];
+      const geoLayer = L.geoJSON(data, {
+        pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+          radius: 6, fillColor: '#d90429', color: '#fff', weight: 1.5, fillOpacity: 0.9
+        }),
+        onEachFeature: (feature, layer) => {
+          const props = feature.properties || {};
+          const kec = props.WADMKC || props.NAMOBJ || '-';
+          const lat = layer.getLatLng().lat.toFixed(5);
+          const lng = layer.getLatLng().lng.toFixed(5);
+          layer.bindPopup(`
+            <b>Rekomendasi Kopdes (Analisis SIG)</b><br>
+            <b>Kecamatan:</b> ${kec}<br>
+            <b>Koordinat:</b> ${lat}, ${lng}<br>
+            <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank">Buka di Google Maps</a>
+          `);
+        }
+      }).addTo(layerTitikQGIS);
+
+      if (geoLayer.getBounds().isValid()) map.fitBounds(geoLayer.getBounds());
+    }).catch(() => {});
+
+  // Render Titik Dinamis dari localStorage
+  function renderTitikDinamis() {
+    layerTitikDinamis.clearLayers();
+    dataTitikDinamis.forEach((feat, index) => {
+      const [lng, lat] = feat.geometry.coordinates;
+      const p = feat.properties;
+      const marker = L.circleMarker([lat, lng], {
+        radius: 7, fillColor: '#ffb703', color: '#000', weight: 1.5, fillOpacity: 0.95
+      });
+
+      marker.bindPopup(`
+        <b>${p.nama}</b><br>
+        <b>Kecamatan:</b> ${p.kecamatan}<br>
+        <b>Status Survei:</b> ${p.status}<br>
+        <b>Koordinat:</b> ${lat.toFixed(5)}, ${lng.toFixed(5)}<br>
+        <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank">Buka di Google Maps</a><br>
+        <button class="btn-del-point" onclick="hapusTitik(${index})">Hapus Titik Ini</button>
+      `);
+      marker.addTo(layerTitikDinamis);
+    });
+  }
+  renderTitikDinamis();
+
+  // Toggle Mode Tambah Titik
+  const btnAdd = document.getElementById('btn-add');
+  const mapEl = document.getElementById('map');
+
+  btnAdd.addEventListener('click', () => {
+    modeTambah = !modeTambah;
+    btnAdd.textContent = modeTambah ? '+ Mode Tambah Titik: ON (Klik Peta)' : '+ Mode Tambah Titik: OFF';
+    btnAdd.classList.toggle('active', modeTambah);
+    mapEl.classList.toggle('map-crosshair', modeTambah);
+  });
+
+  // Event Klik Peta untuk Menambah Titik Baru
+  map.on('click', (e) => {
+    if (!modeTambah) return;
+    const { lat, lng } = e.latlng;
+
+    const popupContent = document.createElement('div');
+    popupContent.className = 'popup-form';
+    popupContent.innerHTML = `
+      <strong>Tambah Kandidat Kopdes</strong><br>
+      <small>${lat.toFixed(5)}, ${lng.toFixed(5)}</small>
+      <input type="text" id="inp-nama" placeholder="Nama Lokasi / Desa" required />
+      <input type="text" id="inp-kec" placeholder="Nama Kecamatan" />
+      <select id="inp-status">
+        <option value="Sangat Sesuai (Usulan Lapangan)">Sangat Sesuai (Usulan Lapangan)</option>
+        <option value="Perlu Verifikasi Lahan">Perlu Verifikasi Lahan</option>
+      </select>
+      <button id="btn-simpan-titik">Simpan Titik</button>
+    `;
+
+    const popup = L.popup().setLatLng(e.latlng).setContent(popupContent).openOn(map);
+
+    popupContent.querySelector('#btn-simpan-titik').addEventListener('click', () => {
+      const nama = popupContent.querySelector('#inp-nama').value.trim() || `Kandidat Kopdes #${dataTitikDinamis.length + 1}`;
+      const kecamatan = popupContent.querySelector('#inp-kec').value.trim() || '-';
+      const status = popupContent.querySelector('#inp-status').value;
+
+      dataTitikDinamis.push({
+        type: 'Feature',
+        properties: { nama, kecamatan, status, sumber: 'Input Dinamis WebGIS' },
+        geometry: { type: 'Point', coordinates: [lng, lat] }
+      });
+
+      localStorage.setItem('kopdes_titik_dinamis', JSON.stringify(dataTitikDinamis));
+      renderTitikDinamis();
+      map.closePopup(popup);
+    });
+  });
+
+  // Hapus 1 Titik Dinamis
+  window.hapusTitik = (index) => {
+    dataTitikDinamis.splice(index, 1);
+    localStorage.setItem('kopdes_titik_dinamis', JSON.stringify(dataTitikDinamis));
+    renderTitikDinamis();
+    map.closePopup();
+  };
+
+  // Reset Semua Titik Dinamis
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    if (confirm('Hapus semua titik tambahan yang dibuat di browser ini?')) {
+      dataTitikDinamis = [];
+      localStorage.removeItem('kopdes_titik_dinamis');
+      renderTitikDinamis();
+    }
+  });
+
+  // Export Gabungan Titik (QGIS + Dinamis) ke File GeoJSON
+  document.getElementById('btn-export').addEventListener('click', () => {
+    const geojsonGabungan = {
+      type: 'FeatureCollection',
+      features: [...dataTitikQGIS, ...dataTitikDinamis]
+    };
+    const blob = new Blob([JSON.stringify(geojsonGabungan, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'titik_kopdes_updated.geojson';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // Kontrol Layer & Legenda
+  L.control.layers(
+    { 'Peta Jalan (OSM)': osm, 'Citra Satelit': satelit },
+    {
+      'Titik Analisis QGIS': layerTitikQGIS,
+      'Titik Input Dinamis': layerTitikDinamis,
+      'Zona Sangat Sesuai': layerZona,
+      'Batas Kecamatan': layerBatas
+    },
+    { collapsed: false }
+  ).addTo(map);
+
+  const legend = L.control({ position: 'bottomright' });
+  legend.onAdd = () => {
+    const div = L.DomUtil.create('div', 'legend');
+    div.innerHTML = `
+      <strong>Keterangan</strong><br>
+      <i style="background:#d90429; border-radius:50%;"></i> Titik Rekomendasi (SIG)<br>
+      <i style="background:#ffb703; border:1px solid #000; border-radius:50%;"></i> Titik Tambahan (Dinamis)<br>
+      <i style="background:#2d6a4f;"></i> Zona Sangat Sesuai<br>
+      <i style="border:1.5px solid #495057; background:transparent;"></i> Batas Kecamatan
+    `;
+    return div;
+  };
+  legend.addTo(map);
+</script>
+</body>
+</html>
