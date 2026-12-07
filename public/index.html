@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>WebGIS Kopdes Merah Putih · Kab. Pesawaran</title>
+  <meta name="description" content="Peta interaktif rekomendasi lokasi Koperasi Desa Merah Putih di Kabupaten Pesawaran, Lampung, hasil analisis SIG (MCDA)." />
+  <meta name="theme-color" content="#1b4332" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app">
+
+    <!-- ============ PANEL SAMPING ============ -->
+    <aside class="sidebar" id="sidebar" aria-label="Panel informasi dan filter">
+      <header class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        </div>
+        <div class="brand-text">
+          <h1>WebGIS Kopdes Merah Putih</h1>
+          <p>Rekomendasi lokasi · Kab. Pesawaran, Lampung</p>
+        </div>
+        <button class="icon-btn only-mobile" id="btn-close-panel" aria-label="Tutup panel">✕</button>
+      </header>
+
+      <div class="status status-loading" id="conn-status" role="status" aria-live="polite">
+        <span class="dot"></span>
+        <span id="conn-text">Menghubungkan ke database…</span>
+        <button class="link-btn" id="btn-refresh" type="button">Muat ulang</button>
+      </div>
+
+      <div class="scroll">
+        <!-- Ringkasan angka -->
+        <section class="stats" aria-label="Ringkasan data">
+          <div class="stat stat-main">
+            <span class="stat-num" id="st-total">–</span>
+            <span class="stat-lbl">Titik rekomendasi</span>
+          </div>
+          <div class="stat">
+            <span class="stat-num" id="st-sig">–</span>
+            <span class="stat-lbl">Hasil analisis SIG</span>
+          </div>
+          <div class="stat">
+            <span class="stat-num" id="st-usul">–</span>
+            <span class="stat-lbl">Usulan lapangan</span>
+          </div>
+          <div class="stat">
+            <span class="stat-num" id="st-kec">–</span>
+            <span class="stat-lbl">Kecamatan</span>
+          </div>
+        </section>
+
+        <!-- Filter -->
+        <section class="panel">
+          <h2>Cari &amp; filter</h2>
+          <label class="field">
+            <span>Cari nama / kecamatan</span>
+            <input type="search" id="f-q" placeholder="Contoh: Tegineneng" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Kecamatan</span>
+            <select id="f-kec"><option value="">Semua kecamatan</option></select>
+          </label>
+          <div class="chips" role="group" aria-label="Sumber data">
+            <label class="chip chip-sig"><input type="checkbox" id="f-sig" checked /><span>Hasil analisis SIG</span></label>
+            <label class="chip chip-usul"><input type="checkbox" id="f-usul" checked /><span>Usulan lapangan</span></label>
+          </div>
+          <p class="hint" id="f-summary" aria-live="polite"></p>
+        </section>
+
+        <!-- Sebaran per kecamatan -->
+        <section class="panel">
+          <h2>Sebaran per kecamatan</h2>
+          <p class="hint">Klik sebuah baris untuk memfilter dan memperbesar peta ke kecamatan itu.</p>
+          <ol class="bars" id="bars"></ol>
+        </section>
+
+        <!-- Lapisan -->
+        <section class="panel">
+          <h2>Lapisan peta</h2>
+          <label class="toggle"><input type="checkbox" id="l-titik" checked /><span>Titik rekomendasi</span></label>
+          <label class="toggle"><input type="checkbox" id="l-cluster" checked /><span>Kelompokkan titik berdekatan</span></label>
+          <label class="toggle"><input type="checkbox" id="l-zona" checked /><span>Zona sangat sesuai <em id="l-zona-state"></em></span></label>
+          <label class="toggle"><input type="checkbox" id="l-batas" checked /><span>Batas kecamatan</span></label>
+          <div class="seg" role="radiogroup" aria-label="Peta dasar">
+            <label><input type="radio" name="base" value="light" checked /><span>Terang</span></label>
+            <label><input type="radio" name="base" value="osm" /><span>Jalan</span></label>
+            <label><input type="radio" name="base" value="sat" /><span>Satelit</span></label>
+          </div>
+        </section>
+
+        <!-- Legenda -->
+        <section class="panel">
+          <h2>Keterangan</h2>
+          <ul class="legend">
+            <li><i class="lg lg-sig"></i> Titik rekomendasi (hasil analisis SIG)</li>
+            <li><i class="lg lg-usul"></i> Titik usulan lapangan (ditambah lewat web)</li>
+            <li><i class="lg lg-zona"></i> Zona sangat sesuai (hasil MCDA)</li>
+            <li><i class="lg lg-batas"></i> Batas kecamatan</li>
+            <li><i class="lg lg-cluster">12</i> Angka = jumlah titik di area itu, perbesar peta untuk memisahkan</li>
+          </ul>
+        </section>
+
+        <section class="panel">
+          <details>
+            <summary>Cara membaca peta ini</summary>
+            <ol class="howto">
+              <li>Area <b>hijau</b> adalah zona yang paling sesuai untuk lokasi Kopdes berdasarkan analisis multi-kriteria (MCDA).</li>
+              <li>Titik <b>merah</b> adalah lokasi yang direkomendasikan di dalam zona tersebut. Klik titik untuk melihat detail dan membuka Google Maps.</li>
+              <li>Petugas lapangan dapat menambah titik <b>kuning</b> lewat tombol “Tambah titik”. Data langsung tersimpan di database dan terlihat oleh semua orang.</li>
+              <li>Gunakan filter untuk menampilkan satu kecamatan saja, lalu unduh hasilnya sebagai GeoJSON.</li>
+            </ol>
+          </details>
+        </section>
+      </div>
+
+      <footer class="actions">
+        <button class="btn btn-accent" id="btn-add" type="button" aria-pressed="false">
+          <span class="btn-ico">＋</span><span id="btn-add-text">Tambah titik</span>
+        </button>
+        <button class="btn btn-ghost" id="btn-export" type="button">
+          <span class="btn-ico">⬇</span><span>Unduh GeoJSON</span>
+        </button>
+      </footer>
+    </aside>
+
+    <!-- ============ PETA ============ -->
+    <main class="map-wrap">
+      <div id="map" role="application" aria-label="Peta interaktif"></div>
+
+      <button class="fab only-mobile" id="btn-panel" type="button" aria-label="Buka panel">☰ Panel</button>
+
+      <div class="add-hint" id="add-hint" hidden>
+        <span>Klik lokasi di peta untuk menambah titik usulan</span>
+        <button type="button" class="link-btn" id="btn-add-cancel">Batal</button>
+      </div>
+
+      <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <p id="loading-text">Memuat data peta…</p>
+      </div>
+
+      <div class="toasts" id="toasts" aria-live="polite"></div>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

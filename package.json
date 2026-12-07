@@ -1,0 +1,11 @@
+{
+  "name": "webgis-kopdes-pesawaran",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WebGIS rekomendasi lokasi Kopdes Merah Putih, Kabupaten Pesawaran (Leaflet + Supabase)",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "npx --yes serve public -l 3000"
+  }
+}
