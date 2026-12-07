@@ -56,8 +56,8 @@ const map = L.map('map', { zoomControl: false, preferCanvas: true }).setView([-5
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 
 const basemaps = {
-  light: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19,
+  light: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri', maxZoom: 16,
   }),
   osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap contributors', maxZoom: 19,
@@ -66,7 +66,7 @@ const basemaps = {
     attribution: 'Tiles &copy; Esri', maxZoom: 19,
   }),
 };
-let currentBase = basemaps.light.addTo(map);
+let currentBase = basemaps.osm.addTo(map);
 
 // Urutan penambahan = urutan gambar (batas paling bawah, titik paling atas)
 const layerBatas = L.layerGroup().addTo(map);
